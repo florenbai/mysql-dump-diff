@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>DumpDiff</title>
+  <style>
+    :root { color-scheme: light; font-family: "Segoe UI", "PingFang SC", sans-serif; }
+    body { margin: 0; background: #f4f6f8; color: #1d2430; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: #17324d; color: white; }
+    header h1 { margin: 0; font-size: 20px; }
+    nav { display: flex; gap: 8px; }
+    nav button { background: transparent; color: white; border: 1px solid rgba(255,255,255,.35); }
+    nav button.active { background: white; color: #17324d; }
+    main { padding: 16px; }
+    .page { display: none; }
+    .page.active { display: block; }
+    .layout { display: grid; grid-template-columns: 340px 1fr; gap: 16px; }
+    section { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    label { display: block; margin: 8px 0 4px; font-size: 13px; }
+    input, select, button { font: inherit; }
+    input, select { width: 100%; box-sizing: border-box; padding: 6px 8px; }
+    .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    button { padding: 7px 12px; border: 0; border-radius: 6px; background: #1f6feb; color: white; cursor: pointer; }
+    button.secondary { background: #e8eef6; color: #17324d; }
+    .sources { list-style: none; padding: 0; margin: 0; }
+    .sources li { padding: 10px; border: 1px solid #e3e8ef; border-radius: 6px; margin-bottom: 6px; cursor: pointer; }
+    .sources li.active { border-color: #1f6feb; background: #f3f8ff; }
+    .sources small { display: block; color: #667; margin-top: 4px; }
+    .sync-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .changes { margin-top: 16px; max-height: 480px; overflow: auto; }
+    .select-all { display: flex; align-items: center; gap: 8px; font-weight: 600; padding-bottom: 8px; border-bottom: 1px solid #e3e8ef; }
+    .select-all input { width: auto; }
+    .table-group { margin-top: 14px; }
+    .table-group h3 { margin: 0; font-size: 14px; }
+    .table-group .count { color: #667; font-weight: 400; margin-left: 8px; }
+    .change { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: start; padding: 8px 0 8px 8px; border-bottom: 1px solid #eef2f6; }
+    .change small, .muted { color: #667; }
+    .danger { color: #9a3412; }
+    pre, .notice { white-space: pre-wrap; background: #0f1720; color: #e6edf3; padding: 12px; border-radius: 8px; min-height: 48px; }
+    .notice { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DumpDiff</h1>
+    <nav>
+      <button id="tab-sources" class="active" type="button">数据源</button>
+      <button id="tab-sync" type="button">结构同步</button>
+    </nav>
+  </header>
+  <main>
+    <div id="page-sources" class="page active">
+      <div class="layout">
+        <section>
+          <h2>已保存的数据源</h2>
+          <ul id="source-list" class="sources"></ul>
+        </section>
+        <section>
+          <h2 id="editor-title">新建数据源</h2>
+          <label>名称</label>
+          <input id="name" placeholder="例如 测试库-只读">
+          <label>主机</label>
+          <input id="host" value="127.0.0.1">
+          <label>端口</label>
+          <input id="port" type="number" value="3306">
+          <label>用户名</label>
+          <input id="user" value="root">
+          <label>密码</label>
+          <input id="password" type="password" placeholder="新建时必填。编辑时留空表示不修改">
+          <label>TLS</label>
+          <select id="tls">
+            <option value="off">不加密</option>
+            <option value="require">TLS，校验系统信任库</option>
+            <option value="insecure">TLS，不校验证书（不安全）</option>
+          </select>
+          <div class="row">
+            <button id="create" class="secondary" type="button">新建</button>
+            <button id="test" class="secondary" type="button">测试</button>
+            <button id="save" type="button">保存</button>
+            <button id="remove" class="secondary" type="button">删除</button>
+          </div>
+          <div id="source-notice" class="notice">可以保存多条数据源。主机相同的记录也是各自独立的。</div>
+        </section>
+      </div>
+    </div>
+    <div id="page-sync" class="page">
+      <section>
+        <h2>结构同步</h2>
+        <p class="muted">从已经保存的数据源里选择源和目标，再选择库。</p>
+        <div class="sync-grid">
+          <div>
+            <label>源数据源</label>
+            <select id="source-connection"></select>
+            <label id="source-password-label" hidden>源密码</label>
+            <input id="source-password" type="password" hidden placeholder="这条数据源没有保存密码">
+            <label>源库</label>
+            <select id="source-database"></select>
+          </div>
+          <div>
+            <label>目标数据源</label>
+            <select id="target-connection"></select>
+            <label id="target-password-label" hidden>目标密码</label>
+            <input id="target-password" type="password" hidden placeholder="这条数据源没有保存密码">
+            <label>目标库</label>
+            <select id="target-database"></select>
+          </div>
+        </div>
+        <div class="row">
+          <button id="load-databases" class="secondary" type="button">读取数据库</button>
+          <button id="compare" type="button">比较结构</button>
+          <button id="preview" class="secondary" type="button">预览 SQL</button>
+          <button id="execute" type="button">执行</button>
+        </div>
+        <label id="confirm-label" hidden>目标数据库名
+          <input id="confirm-name" placeholder="输入目标库名后才能执行危险变更">
+        </label>
+        <div id="changes" class="changes"></div>
+        <h2>SQL</h2>
+        <pre id="sql">还没有比较。</pre>
+      </section>
+    </div>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>
